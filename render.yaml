@@ -12,6 +12,6 @@ services:
       - key: TATOU_DATABASE_PATH
         value: /data/tatou.sqlite3
       - key: TATOU_PUBLIC_BASE_URL
-        sync: false
+        value: https://tatou-saug.onrender.com
       - key: PORT
         value: "10000"
