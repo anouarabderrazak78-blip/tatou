@@ -78,14 +78,20 @@
           <div class="stage-heading"><div><span class="eyebrow"><span></span> Dans le salon</span><h2 id="stage-title"></h2></div><span id="online-count" class="online-count">1 en ligne</span></div>
           <div id="stage" class="stage">
             <div id="stage-empty" class="stage-empty"><div class="stage-symbol">✳</div><h3>Le salon est à vous.</h3><p>Partage une vidéo ou lance un appel pour commencer.</p></div>
-            <div id="remote-grid" class="remote-grid"></div>
             <div id="youtube-frame" class="youtube-frame hidden"><div id="youtube-player"></div></div>
             <div id="web-frame" class="web-frame hidden">
               <iframe id="shared-page" title="Page web partagée" sandbox="allow-forms allow-scripts" allow="autoplay; fullscreen; picture-in-picture"></iframe>
               <a id="shared-page-fallback" class="shared-page-fallback" target="_blank" rel="noopener noreferrer">Ouvrir la page ↗</a>
             </div>
             <video id="shared-video" class="shared-video hidden" controls playsinline></video>
-            <video id="local-video" class="local-video hidden" autoplay playsinline muted></video>
+            <div class="camera-overlay">
+              <div id="remote-grid" class="remote-grid"></div>
+              <div id="local-camera-tile" class="local-camera-tile hidden">
+                <video id="local-video" class="local-video hidden" autoplay playsinline muted></video>
+                <span id="local-camera-off" class="local-camera-off hidden">Caméra coupée</span>
+                <span class="local-camera-name">Toi</span>
+              </div>
+            </div>
             <div id="stage-caption" class="stage-caption hidden"></div>
             <button id="stage-fullscreen-button" class="button button-small stage-fullscreen-button" type="button" aria-label="Afficher le lecteur en plein écran">⛶ Plein écran</button>
           </div>

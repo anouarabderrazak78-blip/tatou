@@ -359,6 +359,8 @@ async function ensureMedia() {
     state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
     $("#local-video").srcObject = state.localStream;
     $("#local-video").classList.remove("hidden");
+    $("#local-camera-tile").classList.remove("hidden");
+    $("#local-camera-off").classList.toggle("hidden", state.localStream.getVideoTracks()[0]?.enabled !== false);
     $("#stage-empty").classList.add("hidden");
     $("#mic-button").disabled = false;
     $("#camera-button").disabled = false;
@@ -460,6 +462,7 @@ $("#camera-button").addEventListener("click", () => {
   if (!track) return;
   track.enabled = !track.enabled;
   $("#camera-button").textContent = track.enabled ? "▣ Caméra" : "▧ Caméra coupée";
+  $("#local-camera-off").classList.toggle("hidden", track.enabled);
 });
 
 function validWebUrl(value) {
@@ -850,6 +853,8 @@ function cleanupRoom() {
   state.localStream = null;
   $("#local-video").srcObject = null;
   $("#local-video").classList.add("hidden");
+  $("#local-camera-tile").classList.add("hidden");
+  $("#local-camera-off").classList.add("hidden");
   $("#remote-grid").replaceChildren();
   pauseSharedVideoSilently();
   $("#shared-video").removeAttribute("src");
