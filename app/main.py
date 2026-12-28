@@ -153,6 +153,79 @@ def youtube_video_id(value: str) -> str | None:
     return video_id if video_id and re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id) else None
 
 
+def parse_ice_servers(value: str) -> list[dict[str, Any]]:
+    if not value.strip():
+        return []
+    try:
+        servers = json.loads(value)
+    except json.JSONDecodeError as error:
+        raise ValueError("TATOU_ICE_SERVERS must be a valid JSON array.") from error
+    if not isinstance(servers, list) or len(servers) > 8:
+        raise ValueError("TATOU_ICE_SERVERS must be a JSON array with at most 8 entries.")
+
+    parsed_servers = []
+    for server in servers:
+        if not isinstance(server, dict) or set(server) - {
+            "urls",
+            "username",
+            "credential",
+            "credentialType",
+        }:
+            raise ValueError("Each TATOU_ICE_SERVERS entry must contain ICE server fields only.")
+
+        urls = server.get("urls")
+        if isinstance(urls, str):
+            urls = [urls]
+        if (
+            not isinstance(urls, list)
+            or not urls
+            or len(urls) > 8
+            or any(not isinstance(url, str) or len(url) > 2048 for url in urls)
+        ):
+            raise ValueError("Each ICE server must have one or more valid urls.")
+
+        has_turn_url = False
+        for url in urls:
+            try:
+                parsed_url = urlsplit(url)
+            except ValueError as error:
+                raise ValueError("Each ICE server url must be a valid STUN or TURN url.") from error
+            if (
+                parsed_url.scheme.lower() not in {"stun", "stuns", "turn", "turns"}
+                or not parsed_url.path
+                or parsed_url.username
+                or parsed_url.password
+                or parsed_url.fragment
+            ):
+                raise ValueError("Each ICE server url must be a valid STUN or TURN url.")
+            has_turn_url = has_turn_url or parsed_url.scheme.lower() in {"turn", "turns"}
+
+        username = server.get("username")
+        credential = server.get("credential")
+        if (username is None) != (credential is None):
+            raise ValueError("TURN username and credential must be provided together.")
+        if has_turn_url and (
+            not isinstance(username, str)
+            or not username
+            or not isinstance(credential, str)
+            or not credential
+        ):
+            raise ValueError("TURN servers require a username and credential.")
+        if not has_turn_url and (username is not None or credential is not None):
+            raise ValueError("Credentials are only supported for TURN servers.")
+
+        credential_type = server.get("credentialType", "password")
+        if not isinstance(credential_type, str) or credential_type not in {"password", "oauth"}:
+            raise ValueError("TURN credentialType must be 'password' or 'oauth'.")
+        parsed_server: dict[str, Any] = {"urls": urls}
+        if username is not None:
+            parsed_server["username"] = username
+            parsed_server["credential"] = credential
+            parsed_server["credentialType"] = credential_type
+        parsed_servers.append(parsed_server)
+    return parsed_servers
+
+
 def get_user_id(request: Request) -> str:
     user_id = request.session.get("user_id")
     if not user_id:
@@ -190,6 +263,7 @@ def create_app(
             raise ValueError("TATOU_PUBLIC_BASE_URL must be an http(s) origin without credentials or a path.")
         if os.getenv("TATOU_ENV") == "production" and parsed_share_url.scheme != "https":
             raise ValueError("TATOU_PUBLIC_BASE_URL must use HTTPS in production.")
+    configured_ice_servers = parse_ice_servers(os.getenv("TATOU_ICE_SERVERS", ""))
     secret = session_secret or os.getenv("TATOU_SESSION_SECRET")
     if not secret:
         secret = secrets.token_urlsafe(48)
@@ -323,6 +397,25 @@ def create_app(
     @app.get("/api/config")
     def public_config() -> dict[str, str]:
         return {"share_base_url": share_base_url}
+
+    @app.get("/api/ice-servers")
+    def ice_server_config(request: Request, response: Response) -> dict[str, Any]:
+        user_id = get_user_id(request)
+        response.headers["Cache-Control"] = "no-store"
+        with connect_db() as db:
+            user = db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user:
+            request.session.clear()
+            raise HTTPException(status_code=401, detail="Session expirée.")
+        ice_servers = [{"urls": "stun:stun.l.google.com:19302"}, *configured_ice_servers]
+        return {
+            "ice_servers": ice_servers,
+            "turn_available": any(
+                urlsplit(url).scheme.lower() in {"turn", "turns"}
+                for server in configured_ice_servers
+                for url in server["urls"]
+            ),
+        }
 
     @app.get("/api/me")
     def me(request: Request) -> dict[str, Any]:

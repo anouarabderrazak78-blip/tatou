@@ -6,6 +6,9 @@ const state = {
   invite: null,
   socket: null,
   roster: [],
+  iceServers: null,
+  iceServerPromise: null,
+  turnAvailable: null,
   localStream: null,
   mediaPromise: null,
   connections: new Map(),
@@ -385,6 +388,25 @@ function sendSocket(data) {
   state.socket.send(JSON.stringify(data));
 }
 
+async function ensureIceServers() {
+  if (!state.iceServers) {
+    if (!state.iceServerPromise) {
+      state.iceServerPromise = api("/api/ice-servers")
+        .then(config => {
+          state.iceServers = config.ice_servers;
+          state.turnAvailable = config.turn_available;
+          if (!state.turnAvailable) {
+            notify("Aucun relais TURN n’est configuré : l’appel peut échouer entre certains réseaux.");
+          }
+        })
+        .finally(() => {
+          state.iceServerPromise = null;
+        });
+    }
+    await state.iceServerPromise;
+  }
+}
+
 async function ensureMedia() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("La caméra nécessite HTTPS ou localhost et un navigateur compatible.");
   if (!state.localStream) {
@@ -434,7 +456,7 @@ function addLocalTracks(connection) {
 function makePeerConnection(userId) {
   if (state.connections.has(userId)) return state.connections.get(userId);
   const connection = new RTCPeerConnection({
-    iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+    iceServers: state.iceServers || [{ urls: "stun:stun.l.google.com:19302" }],
   });
   state.connections.set(userId, connection);
   state.pendingCandidates.set(userId, []);
@@ -485,6 +507,7 @@ function makePeerConnection(userId) {
 
 async function createOffer(userId) {
   await ensureMedia();
+  await ensureIceServers();
   const connection = makePeerConnection(userId);
   addLocalTracks(connection);
   const offer = await connection.createOffer();
@@ -499,6 +522,7 @@ async function flushCandidates(userId, connection) {
 }
 
 async function receiveSignal(userId, signal) {
+  await ensureIceServers();
   if (signal.description) await ensureMedia();
   const connection = makePeerConnection(userId);
   if (signal.description) {
@@ -530,8 +554,15 @@ function closePeer(userId) {
 $("#call-button").addEventListener("click", async () => {
   try {
     await ensureMedia();
+    await ensureIceServers();
     const peers = state.roster.filter(peer => peer.id !== state.user.id);
-    if (!peers.length) notify("Caméra et micro activés. Invite quelqu’un pour démarrer l’appel !");
+    if (!peers.length) {
+      notify(
+        state.turnAvailable
+          ? "Caméra et micro activés. Invite quelqu’un pour démarrer l’appel !"
+          : "Caméra et micro activés. Invite quelqu’un ; un relais TURN peut être nécessaire entre certains réseaux.",
+      );
+    }
     await Promise.all(peers.map(peer => createOffer(peer.id)));
   } catch (error) {
     notify(error.message || "Accès à la caméra refusé.");
@@ -1016,6 +1047,9 @@ function cleanupRoom() {
   if (state.localStream) state.localStream.getTracks().forEach(track => track.stop());
   state.localStream = null;
   state.mediaPromise = null;
+  state.iceServers = null;
+  state.iceServerPromise = null;
+  state.turnAvailable = null;
   $("#local-video").srcObject = null;
   $("#local-video").classList.add("hidden");
   $("#local-camera-tile").classList.add("hidden");

@@ -280,6 +280,73 @@ def test_public_share_origin_configuration(tmp_path, monkeypatch):
         }
 
 
+def test_ice_server_config_requires_authentication(app):
+    with TestClient(app) as client:
+        assert client.get("/api/ice-servers").status_code == 401
+
+
+def test_ice_server_config_defaults_to_stun_without_turn(tmp_path, monkeypatch):
+    monkeypatch.delenv("TATOU_ICE_SERVERS", raising=False)
+    configured_app = create_app(tmp_path / "default-ice-servers.sqlite3", "test-session-secret")
+    with TestClient(configured_app) as client:
+        register(client, "stun-user@example.com", "Noé")
+        response = client.get("/api/ice-servers")
+        assert response.json() == {
+            "ice_servers": [{"urls": "stun:stun.l.google.com:19302"}],
+            "turn_available": False,
+        }
+
+
+def test_ice_server_config_includes_turn_credentials_for_signed_in_users(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv(
+        "TATOU_ICE_SERVERS",
+        json.dumps(
+            [
+                {
+                    "urls": [
+                        "turn:turn.example.com:3478?transport=udp",
+                        "turns:turn.example.com:5349?transport=tcp",
+                    ],
+                    "username": "turn-user",
+                    "credential": "turn-credential",
+                }
+            ]
+        ),
+    )
+    configured_app = create_app(tmp_path / "ice-servers.sqlite3", "test-session-secret")
+    with TestClient(configured_app) as client:
+        register(client, "ice-user@example.com", "Camille")
+        response = client.get("/api/ice-servers")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {
+            "ice_servers": [
+                {"urls": "stun:stun.l.google.com:19302"},
+                {
+                    "urls": [
+                        "turn:turn.example.com:3478?transport=udp",
+                        "turns:turn.example.com:5349?transport=tcp",
+                    ],
+                    "username": "turn-user",
+                    "credential": "turn-credential",
+                    "credentialType": "password",
+                },
+            ],
+            "turn_available": True,
+        }
+
+
+def test_invalid_turn_server_configuration_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv(
+        "TATOU_ICE_SERVERS",
+        json.dumps([{"urls": "turn:turn.example.com:3478"}]),
+    )
+    with pytest.raises(ValueError, match="TURN servers require"):
+        create_app(tmp_path / "invalid-ice-servers.sqlite3", "test-session-secret")
+
+
 def test_invalid_public_share_origin_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setenv("TATOU_PUBLIC_BASE_URL", "javascript:alert(1)")
     with pytest.raises(ValueError, match="TATOU_PUBLIC_BASE_URL"):

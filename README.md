@@ -45,6 +45,12 @@ SQLite accounts, rooms, and chat history can be erased when it sleeps or
 redeploys. This option is only suitable for a disposable demo, not real users.
 Render requires a paid service for persistent disks.
 
+For calls between restrictive networks, configure `TATOU_ICE_SERVERS` in
+Render's environment settings with the JSON ICE server configuration from a
+TURN provider. Use credentials intended for browser clients, not an account
+password or provider API secret. The setting takes effect after Render
+redeploys.
+
 ### Docker on a server
 
 1. Use a server with Docker Compose and a domain whose DNS points to that server.
@@ -72,8 +78,13 @@ python -m pytest
   actually hosted; invitation links use this value. A localhost/127.0.0.1 link
   only works on the computer running the app.
 - Keep the SQLite file on persistent storage and back it up.
-- WebRTC uses a public STUN server for initial connectivity. Reliable calls
-  across restrictive networks require a TURN service and its credentials.
+- WebRTC uses a public STUN server for initial connectivity. For calls that
+  cross restrictive networks, set `TATOU_ICE_SERVERS` to a JSON array containing
+  TURN URLs and the provider-issued username and credential, for example:
+  `[{"urls":["turn:turn.example.com:3478?transport=udp","turns:turn.example.com:5349?transport=tcp"],"username":"provider-user","credential":"provider-credential"}]`.
+  Tatou returns this configuration only to signed-in users. Use credentials
+  intended for browser clients; do not use provider account passwords or API
+  secrets.
 - Login is email/password. Google sign-in, email delivery/verification, password
   recovery, and abuse/rate-limit controls need provider credentials and a
   deployment-specific configuration; they are intentionally not faked.
