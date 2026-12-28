@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tatou
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: TATOU_ENV
+        value: production
+      - key: TATOU_SESSION_SECRET
+        generateValue: true
+      - key: TATOU_DATABASE_PATH
+        value: /data/tatou.sqlite3
+      - key: TATOU_PUBLIC_BASE_URL
+        sync: false
+      - key: PORT
+        value: "10000"

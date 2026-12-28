@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17143b">
+  <meta name="description" content="Tatou : retrouvez vos proches pour discuter, regarder des vidéos et partager un salon en ligne.">
+  <title>Tatou — À plusieurs, c'est mieux</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Tatou, accueil"><span class="brand-mark">t<span>●</span></span><span>tatou</span></a>
+    <div id="user-nav" class="user-nav hidden">
+      <span id="user-name" class="user-name"></span>
+      <button id="logout-button" class="button button-small button-outline" type="button">Déconnexion</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="auth-view" class="auth-layout">
+      <div class="hero-copy">
+        <div class="eyebrow"><span></span> Votre coin du web</div>
+        <h1>Les bons moments<br>se <em>partagent.</em></h1>
+        <p>Créez un salon, retrouvez vos amis et profitez ensemble : vidéo, chat et partage, tout au même endroit.</p>
+        <div class="hero-badges"><span>✦ Gratuit pour commencer</span><span>↗ Un lien suffit</span></div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-orbit"></div><div class="art-card art-card-one">◉ <span>salon entre amis</span></div>
+          <div class="art-card art-card-two"><span class="art-avatar">T</span><span>on est là !</span><b>♥</b></div>
+          <div class="art-card art-card-three">▶ &nbsp; on regarde ensemble</div>
+          <div class="art-star">✳</div>
+        </div>
+      </div>
+      <div class="auth-card">
+        <div class="auth-tabs" role="tablist">
+          <button id="login-tab" class="auth-tab active" type="button" role="tab" aria-selected="true">Connexion</button>
+          <button id="register-tab" class="auth-tab" type="button" role="tab" aria-selected="false">Créer un compte</button>
+        </div>
+        <form id="auth-form">
+          <label id="name-field" class="field hidden">Ton prénom
+            <input id="name-input" name="name" autocomplete="name" maxlength="40" placeholder="Ex. Camille">
+          </label>
+          <label class="field">Adresse e-mail
+            <input id="email-input" name="email" type="email" required autocomplete="email" maxlength="254" placeholder="toi@exemple.fr">
+          </label>
+          <label class="field">Mot de passe
+            <input id="password-input" name="password" type="password" required autocomplete="current-password" minlength="8" maxlength="128" placeholder="8 caractères minimum">
+          </label>
+          <p id="auth-error" class="form-error" role="alert"></p>
+          <button id="auth-submit" class="button button-primary button-full" type="submit">Se connecter <span>→</span></button>
+        </form>
+        <p class="auth-footnote">En continuant, tu acceptes nos conditions d'utilisation. Tes salons privés ne sont visibles que par invitation.</p>
+      </div>
+    </section>
+
+    <section id="dashboard-view" class="dashboard hidden">
+      <div class="dashboard-heading">
+        <div><div class="eyebrow"><span></span> Le salon est à toi</div><h1>Salut <span id="greeting-name"></span> 👋</h1><p>Où est-ce qu'on se retrouve aujourd'hui ?</p></div>
+        <button id="create-room-button" class="button button-primary" type="button">＋ Créer un salon</button>
+      </div>
+      <div class="dashboard-tools">
+        <div><h2>Salons à explorer</h2><p>Des espaces publics où faire de nouvelles rencontres.</p></div>
+        <button id="refresh-rooms" class="button button-outline button-small" type="button">↻ Actualiser</button>
+      </div>
+      <div id="room-list" class="room-grid"></div>
+      <div id="empty-rooms" class="empty-state hidden"><span>✳</span><h3>Le calme avant la fête</h3><p>Pas encore de salon public. Lance le premier et invite ta bande !</p><button class="button button-primary" type="button" data-create-room>Créer mon salon</button></div>
+    </section>
+
+    <section id="room-view" class="room-view hidden">
+      <div class="room-topline">
+        <button id="back-button" class="button button-outline button-small" type="button">← Mes salons</button>
+        <div><span class="live-dot"></span><span id="room-name"></span></div>
+        <button id="invite-button" class="button button-small button-primary" type="button">Copier le lien d'invitation</button>
+      </div>
+      <div class="room-layout">
+        <section class="stage-panel">
+          <div class="stage-heading"><div><span class="eyebrow"><span></span> Dans le salon</span><h2 id="stage-title"></h2></div><span id="online-count" class="online-count">1 en ligne</span></div>
+          <div class="stage">
+            <div id="stage-empty" class="stage-empty"><div class="stage-symbol">✳</div><h3>Le salon est à vous.</h3><p>Partage une vidéo ou lance un appel pour commencer.</p></div>
+            <div id="remote-grid" class="remote-grid"></div>
+            <video id="shared-video" class="shared-video hidden" controls playsinline></video>
+            <video id="local-video" class="local-video hidden" autoplay playsinline muted></video>
+            <div id="stage-caption" class="stage-caption hidden"></div>
+          </div>
+          <div class="stage-actions">
+            <button id="call-button" class="button button-primary" type="button">◉ &nbsp; Lancer un appel</button>
+            <button id="mic-button" class="button button-outline" type="button" disabled>🎙 Micro</button>
+            <button id="camera-button" class="button button-outline" type="button" disabled>▣ Caméra</button>
+            <button id="leave-room-button" class="button button-outline danger-outline" type="button">Quitter</button>
+          </div>
+          <form id="media-form" class="media-form">
+            <label for="media-url">Partager une page ou une vidéo</label>
+            <div><input id="media-url" type="url" placeholder="https://exemple.fr/page-ou-video.mp4" maxlength="1500"><button class="button button-small button-outline" type="submit">Partager</button></div>
+            <small class="media-help">Les liens de pages web apparaissent dans la discussion. Le lecteur synchronisé accepte les fichiers vidéo MP4/WebM directs.</small>
+          </form>
+        </section>
+        <aside class="chat-panel">
+          <div class="chat-heading"><div><h2>La bande</h2><p id="member-caption">Les personnes du salon</p></div><span id="member-count" class="count-badge">1</span></div>
+          <div id="member-list" class="member-list"></div>
+          <div class="chat-heading chat-title"><div><h2>La discussion</h2><p>Les messages sont gardés dans ce salon.</p></div></div>
+          <div id="messages" class="messages" aria-live="polite"></div>
+          <form id="chat-form" class="chat-form">
+            <label class="sr-only" for="chat-input">Écrire un message</label>
+            <input id="chat-input" maxlength="1500" autocomplete="off" placeholder="Écrire un message…">
+            <button type="submit" aria-label="Envoyer le message">↑</button>
+          </form>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="create-dialog" class="dialog">
+    <form id="create-form" method="dialog">
+      <button id="close-dialog" class="dialog-close" type="button" aria-label="Fermer">×</button>
+      <div class="eyebrow"><span></span> Nouveau coin à toi</div>
+      <h2>Créer un salon</h2>
+      <label class="field">Nom du salon<input id="room-name-input" required minlength="2" maxlength="60" placeholder="Ex. Vendredi chill"></label>
+      <label class="field">Qui peut le trouver ?
+        <select id="room-visibility"><option value="public">Public — visible dans la liste</option><option value="private">Privé — invitation nécessaire</option></select>
+      </label>
+      <p id="create-error" class="form-error" role="alert"></p>
+      <button class="button button-primary button-full" type="submit">Créer le salon <span>→</span></button>
+    </form>
+  </dialog>
+  <dialog id="share-dialog" class="dialog">
+    <div class="share-dialog-content">
+      <button id="close-share-dialog" class="dialog-close" type="button" aria-label="Fermer">×</button>
+      <div class="eyebrow"><span></span> Invitation au salon</div>
+      <h2>Fais tourner le lien.</h2>
+      <p id="share-help" class="share-help"></p>
+      <label class="field" for="invite-url">Lien d'invitation
+        <input id="invite-url" type="url" readonly>
+      </label>
+      <div class="share-actions">
+        <button id="copy-invite-button" class="button button-primary" type="button">Copier le lien</button>
+        <button id="native-share-button" class="button button-outline hidden" type="button">Partager…</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

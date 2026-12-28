@@ -1,0 +1,17 @@
+services:
+  tatou:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      TATOU_ENV: production
+      TATOU_SESSION_SECRET: ${TATOU_SESSION_SECRET:?Set TATOU_SESSION_SECRET in .env}
+      TATOU_PUBLIC_BASE_URL: ${TATOU_PUBLIC_BASE_URL:?Set TATOU_PUBLIC_BASE_URL in .env}
+      TATOU_DATABASE_PATH: /data/tatou.sqlite3
+      PORT: "8000"
+    volumes:
+      - tatou-data:/data
+
+volumes:
+  tatou-data:
