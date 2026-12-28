@@ -76,12 +76,18 @@
       <div class="room-layout">
         <section class="stage-panel">
           <div class="stage-heading"><div><span class="eyebrow"><span></span> Dans le salon</span><h2 id="stage-title"></h2></div><span id="online-count" class="online-count">1 en ligne</span></div>
-          <div class="stage">
+          <div id="stage" class="stage">
             <div id="stage-empty" class="stage-empty"><div class="stage-symbol">✳</div><h3>Le salon est à vous.</h3><p>Partage une vidéo ou lance un appel pour commencer.</p></div>
             <div id="remote-grid" class="remote-grid"></div>
+            <div id="youtube-frame" class="youtube-frame hidden"><div id="youtube-player"></div></div>
+            <div id="web-frame" class="web-frame hidden">
+              <iframe id="shared-page" title="Page web partagée" sandbox="allow-forms allow-scripts" allow="autoplay; fullscreen; picture-in-picture"></iframe>
+              <a id="shared-page-fallback" class="shared-page-fallback" target="_blank" rel="noopener noreferrer">Ouvrir la page ↗</a>
+            </div>
             <video id="shared-video" class="shared-video hidden" controls playsinline></video>
             <video id="local-video" class="local-video hidden" autoplay playsinline muted></video>
             <div id="stage-caption" class="stage-caption hidden"></div>
+            <button id="stage-fullscreen-button" class="button button-small stage-fullscreen-button" type="button" aria-label="Afficher le lecteur en plein écran">⛶ Plein écran</button>
           </div>
           <div class="stage-actions">
             <button id="call-button" class="button button-primary" type="button">◉ &nbsp; Lancer un appel</button>
@@ -90,9 +96,9 @@
             <button id="leave-room-button" class="button button-outline danger-outline" type="button">Quitter</button>
           </div>
           <form id="media-form" class="media-form">
-            <label for="media-url">Partager une page ou une vidéo</label>
-            <div><input id="media-url" type="url" placeholder="https://exemple.fr/page-ou-video.mp4" maxlength="1500"><button class="button button-small button-outline" type="submit">Partager</button></div>
-            <small class="media-help">Les liens de pages web apparaissent dans la discussion. Le lecteur synchronisé accepte les fichiers vidéo MP4/WebM directs.</small>
+            <label for="media-url">Partager un lien ou une vidéo</label>
+            <div><input id="media-url" type="url" placeholder="https://exemple.fr ou une vidéo YouTube/MP4" maxlength="1500"><button class="button button-small button-outline" type="submit">Partager</button></div>
+            <small class="media-help">Tous les liens sont tentés dans le salon et ajoutés à la discussion. Certains sites bloquent l’intégration. La lecture se synchronise sur YouTube et les fichiers MP4/WebM directs.</small>
           </form>
         </section>
         <aside class="chat-panel">

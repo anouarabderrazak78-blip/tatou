@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import create_app
+from app.main import create_app, youtube_video_id
 
 
 @pytest.fixture
@@ -18,6 +18,20 @@ def register(client: TestClient, email: str, name: str):
     )
     assert response.status_code == 201, response.text
     return response.json()["user"]
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://www.youtube.com/watch?v=n8KPhLC42UY&list=PL123", "n8KPhLC42UY"),
+        ("https://youtu.be/n8KPhLC42UY?t=32", "n8KPhLC42UY"),
+        ("https://www.youtube.com/shorts/n8KPhLC42UY", "n8KPhLC42UY"),
+        ("https://youtube.com.example.org/watch?v=n8KPhLC42UY", None),
+        ("https://www.youtube.com/watch?v=too-short", None),
+    ],
+)
+def test_youtube_video_id(url, expected):
+    assert youtube_video_id(url) == expected
 
 
 def test_account_cookie_and_duplicate_email(app):
@@ -125,11 +139,11 @@ def test_room_chat_is_persisted_and_broadcast(app):
                     "message": "Message ou lien invalide.",
                 }
                 guest_socket.send_json(
-                    {"type": "media", "url": "https://example.org/watch?id=123"}
+                    {"type": "media", "url": "javascript:alert(1)"}
                 )
                 media_error = guest_socket.receive_json()
                 assert media_error["type"] == "error"
-                assert "MP4 ou WebM" in media_error["message"]
+                assert "HTTP ou HTTPS" in media_error["message"]
                 guest_socket.send_json(
                     {
                         "type": "signal",
@@ -167,6 +181,65 @@ def test_room_chat_is_persisted_and_broadcast(app):
                 "position": 17.25,
                 "is_playing": True,
             }
+
+
+def test_youtube_media_is_broadcast_and_persisted(app):
+    with TestClient(app) as owner, TestClient(app) as guest:
+        register(owner, "youtube-owner@example.com", "Camille")
+        register(guest, "youtube-guest@example.com", "Noé")
+        room = owner.post("/api/rooms", json={"name": "YouTube"}).json()["room"]
+        guest.post(f"/api/rooms/{room['id']}/join", json={})
+        guest_token = guest.cookies.get("tatou_realtime")
+        youtube_url = "https://www.youtube.com/watch?v=n8KPhLC42UY&list=PL123"
+
+        with owner.websocket_connect(f"/ws/rooms/{room['id']}") as owner_socket:
+            assert owner_socket.receive_json()["type"] == "presence"
+            with owner.websocket_connect(
+                f"/ws/rooms/{room['id']}",
+                headers={"Cookie": f"tatou_realtime={guest_token}"},
+            ) as guest_socket:
+                assert guest_socket.receive_json()["type"] == "presence"
+                assert owner_socket.receive_json()["type"] == "peer_joined"
+                guest_socket.send_json({"type": "media", "url": youtube_url})
+                assert owner_socket.receive_json() == {
+                    "type": "media",
+                    "url": youtube_url,
+                    "by": "Noé",
+                }
+
+        with owner.websocket_connect(f"/ws/rooms/{room['id']}") as reconnect:
+            assert reconnect.receive_json()["type"] == "presence"
+            assert reconnect.receive_json() == {
+                "type": "media_state",
+                "url": youtube_url,
+                "position": 0,
+                "is_playing": False,
+            }
+
+
+def test_web_page_is_broadcast_as_shared_media(app):
+    with TestClient(app) as owner, TestClient(app) as guest:
+        register(owner, "page-owner@example.com", "Camille")
+        register(guest, "page-guest@example.com", "Noé")
+        room = owner.post("/api/rooms", json={"name": "Page web"}).json()["room"]
+        guest.post(f"/api/rooms/{room['id']}/join", json={})
+        guest_token = guest.cookies.get("tatou_realtime")
+        page_url = "https://example.org/article?id=123"
+
+        with owner.websocket_connect(f"/ws/rooms/{room['id']}") as owner_socket:
+            assert owner_socket.receive_json()["type"] == "presence"
+            with owner.websocket_connect(
+                f"/ws/rooms/{room['id']}",
+                headers={"Cookie": f"tatou_realtime={guest_token}"},
+            ) as guest_socket:
+                assert guest_socket.receive_json()["type"] == "presence"
+                assert owner_socket.receive_json()["type"] == "peer_joined"
+                guest_socket.send_json({"type": "media", "url": page_url})
+                assert owner_socket.receive_json() == {
+                    "type": "media",
+                    "url": page_url,
+                    "by": "Noé",
+                }
 
 
 def test_cross_origin_mutation_is_rejected(app):

@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import uuid
@@ -13,7 +14,7 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -116,13 +117,40 @@ def make_invite_hash(token: str) -> str:
 
 
 def is_web_url(value: str) -> bool:
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+    except ValueError:
+        return False
     return (
         parsed.scheme in {"http", "https"}
-        and bool(parsed.netloc)
+        and bool(hostname)
         and not parsed.username
         and not parsed.password
     )
+
+
+def youtube_video_id(value: str) -> str | None:
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password:
+        return None
+
+    host = (parsed.hostname or "").lower().rstrip(".")
+    video_id = None
+    if host == "youtu.be":
+        video_id = parsed.path.strip("/").split("/", 1)[0]
+    elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
+        if parsed.path == "/watch":
+            video_id = parse_qs(parsed.query).get("v", [None])[0]
+        else:
+            match = re.fullmatch(r"/(?:embed|live|shorts)/([A-Za-z0-9_-]{11})/?", parsed.path)
+            if match:
+                video_id = match.group(1)
+
+    return video_id if video_id and re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id) else None
 
 
 def get_user_id(request: Request) -> str:
@@ -609,7 +637,6 @@ def create_app(
                         isinstance(media_url, str)
                         and len(media_url) <= 2048
                         and is_web_url(media_url)
-                        and urlsplit(media_url).path.lower().endswith((".mp4", ".webm"))
                     ):
                         with connect_db() as db:
                             db.execute(
@@ -633,7 +660,7 @@ def create_app(
                         await websocket.send_json(
                             {
                                 "type": "error",
-                                "message": "Le lecteur accepte les fichiers vidéo directs MP4 ou WebM. Pour une page web, partage le lien dans la discussion.",
+                                "message": "Entre une adresse web HTTP ou HTTPS valide pour partager le contenu.",
                             }
                         )
                 elif event_type == "playback":

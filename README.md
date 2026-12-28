@@ -4,10 +4,10 @@ Tatou is a small, self-hostable social hangout app: accounts, public and
 invitation-only rooms, persistent room chat, media sharing, synchronized
 play/pause, and peer-to-peer audio/video calls.
 
-When a room member shares a normal web-page URL, Tatou posts a clickable link
-in the room chat. Only direct `.mp4` and `.webm` files open in the synchronized
-video player; third-party streaming pages cannot be embedded or synchronized
-reliably by this app.
+Tatou attempts to display any HTTP(S) link in a sandboxed room frame and posts
+the link in chat as a fallback. Some sites block embedding, in which case
+members can open the chat link in a new tab. YouTube videos and direct
+`.mp4`/`.webm` files also support synchronized playback controls.
 
 ## Run locally
 
