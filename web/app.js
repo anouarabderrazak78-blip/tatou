@@ -18,6 +18,9 @@ const state = {
   suppressedYoutubeState: null,
   suppressedVideoAction: null,
   sharedPageUrl: null,
+  cameraSize: 140,
+  cameraPosition: null,
+  cameraDrag: null,
 };
 
 const $ = selector => document.querySelector(selector);
@@ -271,6 +274,8 @@ function handleRoomEvent(data) {
     setSharedMedia(data.url, { position: data.position, action: data.is_playing ? "play" : "pause" });
   } else if (data.type === "playback") {
     applyPlayback(data.position, data.action);
+  } else if (data.type === "reaction") {
+    showRoomReaction(data);
   } else if (data.type === "error") {
     notify(data.message || "Le salon n’a pas pu traiter cette action.");
   }
@@ -293,6 +298,28 @@ function renderRoster() {
   const count = state.roster.length;
   $("#member-count").textContent = String(count);
   $("#online-count").textContent = `${count} en ligne`;
+}
+
+function setRoomLayout(layout) {
+  const gallery = layout === "gallery";
+  roomView.classList.toggle("layout-gallery", gallery);
+  roomView.classList.toggle("layout-cinema", !gallery);
+  $("#gallery-layout-button").setAttribute("aria-pressed", String(gallery));
+  $("#cinema-layout-button").setAttribute("aria-pressed", String(!gallery));
+}
+
+$("#gallery-layout-button").addEventListener("click", () => setRoomLayout("gallery"));
+$("#cinema-layout-button").addEventListener("click", () => setRoomLayout("cinema"));
+
+function showRoomReaction(data) {
+  if (!["👏", "❤️", "😂", "🎉", "👍"].includes(data.emoji)) return;
+  const reaction = document.createElement("span");
+  reaction.className = "floating-reaction";
+  reaction.textContent = data.emoji;
+  reaction.style.left = `${20 + Math.random() * 60}%`;
+  reaction.setAttribute("aria-label", `${data.by} réagit`);
+  $("#reaction-overlay").append(reaction);
+  setTimeout(() => reaction.remove(), 2200);
 }
 
 function addMessage(message) {
@@ -359,6 +386,7 @@ async function ensureMedia() {
     state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
     $("#local-video").srcObject = state.localStream;
     $("#local-video").classList.remove("hidden");
+    $("#camera-overlay").classList.remove("hidden");
     $("#local-camera-tile").classList.remove("hidden");
     $("#local-camera-off").classList.toggle("hidden", state.localStream.getVideoTracks()[0]?.enabled !== false);
     $("#stage-empty").classList.add("hidden");
@@ -394,6 +422,7 @@ function makePeerConnection(userId) {
       $("#remote-grid").append(remote);
     }
     remote.srcObject = event.streams[0];
+    $("#camera-overlay").classList.remove("hidden");
     $("#stage-empty").classList.add("hidden");
   });
   connection.addEventListener("connectionstatechange", () => {
@@ -437,7 +466,10 @@ function closePeer(userId) {
   state.connections.delete(userId);
   state.pendingCandidates.delete(userId);
   document.querySelector(`[data-peer-video="${CSS.escape(userId)}"]`)?.remove();
-  if (!$("#remote-grid").children.length && !state.localStream) $("#stage-empty").classList.remove("hidden");
+  if (!$("#remote-grid").children.length && !state.localStream) {
+    $("#camera-overlay").classList.add("hidden");
+    $("#stage-empty").classList.remove("hidden");
+  }
 }
 
 $("#call-button").addEventListener("click", async () => {
@@ -464,6 +496,71 @@ $("#camera-button").addEventListener("click", () => {
   $("#camera-button").textContent = track.enabled ? "▣ Caméra" : "▧ Caméra coupée";
   $("#local-camera-off").classList.toggle("hidden", track.enabled);
 });
+
+function updateCameraSize(size) {
+  state.cameraSize = Math.max(100, Math.min(280, size));
+  const overlay = $("#camera-overlay");
+  overlay.style.setProperty("--local-camera-width", `${state.cameraSize}px`);
+  overlay.style.setProperty("--remote-camera-width", `${Math.round(state.cameraSize * 1.55)}px`);
+  placeCameraOverlay();
+}
+
+function placeCameraOverlay() {
+  if (!state.cameraPosition) return;
+  const stageRect = $("#stage").getBoundingClientRect();
+  const overlay = $("#camera-overlay");
+  const overlayRect = overlay.getBoundingClientRect();
+  const maxLeft = Math.max(0, stageRect.width - overlayRect.width);
+  const maxTop = Math.max(0, stageRect.height - overlayRect.height);
+  overlay.style.left = `${state.cameraPosition.x * maxLeft}px`;
+  overlay.style.top = `${state.cameraPosition.y * maxTop}px`;
+  overlay.style.right = "auto";
+  overlay.style.bottom = "auto";
+}
+
+const cameraDragHandle = $("#camera-drag-handle");
+cameraDragHandle.addEventListener("pointerdown", event => {
+  if (event.button !== 0 && event.pointerType !== "touch") return;
+  const stageRect = $("#stage").getBoundingClientRect();
+  const overlayRect = $("#camera-overlay").getBoundingClientRect();
+  state.cameraDrag = {
+    pointerId: event.pointerId,
+    offsetX: event.clientX - overlayRect.left,
+    offsetY: event.clientY - overlayRect.top,
+  };
+  $("#camera-overlay").style.left = `${overlayRect.left - stageRect.left}px`;
+  $("#camera-overlay").style.top = `${overlayRect.top - stageRect.top}px`;
+  $("#camera-overlay").style.right = "auto";
+  $("#camera-overlay").style.bottom = "auto";
+  cameraDragHandle.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+cameraDragHandle.addEventListener("pointermove", event => {
+  if (!state.cameraDrag || event.pointerId !== state.cameraDrag.pointerId) return;
+  const stageRect = $("#stage").getBoundingClientRect();
+  const overlayRect = $("#camera-overlay").getBoundingClientRect();
+  const maxLeft = Math.max(0, stageRect.width - overlayRect.width);
+  const maxTop = Math.max(0, stageRect.height - overlayRect.height);
+  const left = Math.max(0, Math.min(maxLeft, event.clientX - stageRect.left - state.cameraDrag.offsetX));
+  const top = Math.max(0, Math.min(maxTop, event.clientY - stageRect.top - state.cameraDrag.offsetY));
+  $("#camera-overlay").style.left = `${left}px`;
+  $("#camera-overlay").style.top = `${top}px`;
+  state.cameraPosition = {
+    x: maxLeft ? left / maxLeft : 0,
+    y: maxTop ? top / maxTop : 0,
+  };
+});
+function stopCameraDrag(event) {
+  if (!state.cameraDrag || event.pointerId !== state.cameraDrag.pointerId) return;
+  state.cameraDrag = null;
+  if (cameraDragHandle.hasPointerCapture(event.pointerId)) {
+    cameraDragHandle.releasePointerCapture(event.pointerId);
+  }
+}
+cameraDragHandle.addEventListener("pointerup", stopCameraDrag);
+cameraDragHandle.addEventListener("pointercancel", stopCameraDrag);
+$("#camera-smaller-button").addEventListener("click", () => updateCameraSize(state.cameraSize - 20));
+$("#camera-larger-button").addEventListener("click", () => updateCameraSize(state.cameraSize + 20));
 
 function validWebUrl(value) {
   try {
@@ -753,6 +850,8 @@ $("#stage-fullscreen-button").addEventListener("click", async () => {
   }
 });
 document.addEventListener("fullscreenchange", updateFullscreenButton);
+document.addEventListener("fullscreenchange", placeCameraOverlay);
+window.addEventListener("resize", placeCameraOverlay);
 
 $("#media-form").addEventListener("submit", event => {
   event.preventDefault();
@@ -778,6 +877,16 @@ $("#media-form").addEventListener("submit", event => {
   } catch (error) {
     notify(error.message);
   }
+});
+
+document.querySelectorAll("[data-reaction]").forEach(button => {
+  button.addEventListener("click", () => {
+    try {
+      sendSocket({ type: "reaction", emoji: button.dataset.reaction });
+    } catch (error) {
+      notify(error.message);
+    }
+  });
 });
 
 $("#invite-button").addEventListener("click", async () => {
@@ -855,6 +964,8 @@ function cleanupRoom() {
   $("#local-video").classList.add("hidden");
   $("#local-camera-tile").classList.add("hidden");
   $("#local-camera-off").classList.add("hidden");
+  $("#camera-overlay").classList.add("hidden");
+  $("#reaction-overlay").replaceChildren();
   $("#remote-grid").replaceChildren();
   pauseSharedVideoSilently();
   $("#shared-video").removeAttribute("src");

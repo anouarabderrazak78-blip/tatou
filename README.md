@@ -2,7 +2,10 @@
 
 Tatou is a small, self-hostable social hangout app: accounts, public and
 invitation-only rooms, persistent room chat, media sharing, synchronized
-play/pause, and peer-to-peer audio/video calls.
+play/pause, peer-to-peer audio/video calls, draggable and resizable camera
+tiles, live reactions, and cinema/gallery room layouts.
+
+Screen sharing and background segmentation are not included.
 
 Tatou attempts to display any HTTP(S) link in a sandboxed room frame and posts
 the link in chat as a fallback. Some sites block embedding, in which case

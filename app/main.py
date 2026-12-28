@@ -613,6 +613,23 @@ def create_app(
                             },
                         },
                     )
+                elif event_type == "reaction":
+                    emoji = data.get("emoji")
+                    if isinstance(emoji, str) and emoji in {
+                        "👏",
+                        "❤️",
+                        "😂",
+                        "🎉",
+                        "👍",
+                    }:
+                        await hub.broadcast(
+                            room_id,
+                            {"type": "reaction", "emoji": emoji, "by": peer.name},
+                        )
+                    else:
+                        await websocket.send_json(
+                            {"type": "error", "message": "Réaction non autorisée."}
+                        )
                 elif event_type == "signal":
                     target = data.get("to")
                     signal = data.get("signal")

@@ -67,7 +67,7 @@
       <div id="empty-rooms" class="empty-state hidden"><span>✳</span><h3>Le calme avant la fête</h3><p>Pas encore de salon public. Lance le premier et invite ta bande !</p><button class="button button-primary" type="button" data-create-room>Créer mon salon</button></div>
     </section>
 
-    <section id="room-view" class="room-view hidden">
+    <section id="room-view" class="room-view hidden layout-cinema">
       <div class="room-topline">
         <button id="back-button" class="button button-outline button-small" type="button">← Mes salons</button>
         <div><span class="live-dot"></span><span id="room-name"></span></div>
@@ -84,14 +84,22 @@
               <a id="shared-page-fallback" class="shared-page-fallback" target="_blank" rel="noopener noreferrer">Ouvrir la page ↗</a>
             </div>
             <video id="shared-video" class="shared-video hidden" controls playsinline></video>
-            <div class="camera-overlay">
-              <div id="remote-grid" class="remote-grid"></div>
-              <div id="local-camera-tile" class="local-camera-tile hidden">
-                <video id="local-video" class="local-video hidden" autoplay playsinline muted></video>
-                <span id="local-camera-off" class="local-camera-off hidden">Caméra coupée</span>
-                <span class="local-camera-name">Toi</span>
+            <div id="camera-overlay" class="camera-overlay hidden">
+              <div class="camera-toolbar">
+                <button id="camera-drag-handle" type="button" aria-label="Déplacer les vignettes" title="Déplacer les vignettes">↕</button>
+                <button id="camera-smaller-button" type="button" aria-label="Réduire les vignettes">−</button>
+                <button id="camera-larger-button" type="button" aria-label="Agrandir les vignettes">+</button>
+              </div>
+              <div class="camera-tiles">
+                <div id="remote-grid" class="remote-grid"></div>
+                <div id="local-camera-tile" class="local-camera-tile hidden">
+                  <video id="local-video" class="local-video hidden" autoplay playsinline muted></video>
+                  <span id="local-camera-off" class="local-camera-off hidden">Caméra coupée</span>
+                  <span class="local-camera-name">Toi</span>
+                </div>
               </div>
             </div>
+            <div id="reaction-overlay" class="reaction-overlay" aria-live="polite"></div>
             <div id="stage-caption" class="stage-caption hidden"></div>
             <button id="stage-fullscreen-button" class="button button-small stage-fullscreen-button" type="button" aria-label="Afficher le lecteur en plein écran">⛶ Plein écran</button>
           </div>
@@ -100,6 +108,19 @@
             <button id="mic-button" class="button button-outline" type="button" disabled>🎙 Micro</button>
             <button id="camera-button" class="button button-outline" type="button" disabled>▣ Caméra</button>
             <button id="leave-room-button" class="button button-outline danger-outline" type="button">Quitter</button>
+          </div>
+          <div class="room-tools">
+            <div class="room-mode-controls" role="group" aria-label="Disposition du salon">
+              <button id="cinema-layout-button" class="button button-small button-outline" type="button" aria-pressed="true">Cinéma</button>
+              <button id="gallery-layout-button" class="button button-small button-outline" type="button" aria-pressed="false">Galerie</button>
+            </div>
+            <div class="reaction-controls" role="group" aria-label="Réactions">
+              <button type="button" data-reaction="👏" aria-label="Applaudir">👏</button>
+              <button type="button" data-reaction="❤️" aria-label="J’aime">❤️</button>
+              <button type="button" data-reaction="😂" aria-label="Rire">😂</button>
+              <button type="button" data-reaction="🎉" aria-label="Célébrer">🎉</button>
+              <button type="button" data-reaction="👍" aria-label="Pouce levé">👍</button>
+            </div>
           </div>
           <form id="media-form" class="media-form">
             <label for="media-url">Partager un lien ou une vidéo</label>

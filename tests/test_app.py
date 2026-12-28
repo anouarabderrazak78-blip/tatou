@@ -125,6 +125,19 @@ def test_room_chat_is_persisted_and_broadcast(app):
                 assert owner_message == guest_message
                 assert owner_message["message"]["body"] == "Bonjour la bande !"
                 assert owner_message["message"]["name"] == "Noé"
+                guest_socket.send_json({"type": "reaction", "emoji": "👏"})
+                reaction_for_owner = owner_socket.receive_json()
+                reaction_for_guest = guest_socket.receive_json()
+                assert reaction_for_owner == reaction_for_guest == {
+                    "type": "reaction",
+                    "emoji": "👏",
+                    "by": "Noé",
+                }
+                guest_socket.send_json({"type": "reaction", "emoji": ["👏"]})
+                assert guest_socket.receive_json() == {
+                    "type": "error",
+                    "message": "Réaction non autorisée.",
+                }
                 guest_socket.send_json(
                     {"type": "link", "url": "https://example.org/watch?id=123"}
                 )
