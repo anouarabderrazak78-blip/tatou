@@ -7,6 +7,7 @@ const state = {
   socket: null,
   roster: [],
   localStream: null,
+  mediaPromise: null,
   connections: new Map(),
   pendingCandidates: new Map(),
   toastTimer: null,
@@ -258,7 +259,9 @@ function handleRoomEvent(data) {
   } else if (data.type === "peer_joined") {
     if (!state.roster.some(peer => peer.id === data.peer.id)) state.roster.push(data.peer);
     renderRoster();
-    if (state.localStream) createOffer(data.peer.id).catch(() => notify("Impossible d’établir l’appel."));
+    if (state.localStream) {
+      createOffer(data.peer.id).catch(error => notify(error.message || "Impossible d’établir l’appel."));
+    }
   } else if (data.type === "peer_left") {
     state.roster = data.peers || state.roster.filter(peer => peer.id !== data.peer.id);
     closePeer(data.peer.id);
@@ -266,7 +269,9 @@ function handleRoomEvent(data) {
   } else if (data.type === "chat") {
     addMessage(data.message);
   } else if (data.type === "signal") {
-    receiveSignal(data.from.id, data.signal).catch(() => notify("La connexion vidéo a échoué."));
+    receiveSignal(data.from.id, data.signal).catch(error => {
+      notify(error.message || "La négociation de l’appel a échoué.");
+    });
   } else if (data.type === "media") {
     setSharedMedia(data.url);
     notify(`${data.by} a partagé une vidéo.`);
@@ -383,18 +388,47 @@ function sendSocket(data) {
 async function ensureMedia() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("La caméra nécessite HTTPS ou localhost et un navigateur compatible.");
   if (!state.localStream) {
-    state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-    $("#local-video").srcObject = state.localStream;
-    $("#local-video").classList.remove("hidden");
-    $("#camera-overlay").classList.remove("hidden");
-    $("#local-camera-tile").classList.remove("hidden");
-    $("#local-camera-off").classList.toggle("hidden", state.localStream.getVideoTracks()[0]?.enabled !== false);
-    $("#stage-empty").classList.add("hidden");
-    $("#mic-button").disabled = false;
-    $("#camera-button").disabled = false;
-    $("#call-button").textContent = "✓ Appel en cours";
+    if (!state.mediaPromise) {
+      state.mediaPromise = navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+        .then(stream => {
+          state.localStream = stream;
+          $("#local-video").srcObject = stream;
+          $("#local-video").classList.remove("hidden");
+          $("#camera-overlay").classList.remove("hidden");
+          $("#local-camera-tile").classList.remove("hidden");
+          $("#local-camera-off").classList.toggle("hidden", stream.getVideoTracks()[0]?.enabled !== false);
+          $("#stage-empty").classList.add("hidden");
+          $("#mic-button").disabled = false;
+          $("#camera-button").disabled = false;
+          $("#call-button").textContent = "✓ Appel en cours";
+          return stream;
+        })
+        .catch(error => {
+          const messages = {
+            NotAllowedError: "Autorise l’accès à la caméra et au micro dans le navigateur, puis réessaie.",
+            SecurityError: "Autorise l’accès à la caméra et au micro dans le navigateur, puis réessaie.",
+            NotFoundError: "Aucune caméra ou aucun micro n’a été détecté.",
+            NotReadableError: "La caméra ou le micro est déjà utilisé par une autre application.",
+          };
+          throw new Error(messages[error.name] || `Accès à la caméra et au micro impossible : ${error.message}`);
+        })
+        .finally(() => {
+          state.mediaPromise = null;
+        });
+    }
+    await state.mediaPromise;
   }
   return state.localStream;
+}
+
+function addLocalTracks(connection) {
+  if (!state.localStream) return;
+  const attachedTracks = new Set(
+    connection.getSenders().map(sender => sender.track).filter(Boolean),
+  );
+  state.localStream.getTracks().forEach(track => {
+    if (!attachedTracks.has(track)) connection.addTrack(track, state.localStream);
+  });
 }
 
 function makePeerConnection(userId) {
@@ -404,9 +438,7 @@ function makePeerConnection(userId) {
   });
   state.connections.set(userId, connection);
   state.pendingCandidates.set(userId, []);
-  if (state.localStream) {
-    state.localStream.getTracks().forEach(track => connection.addTrack(track, state.localStream));
-  }
+  addLocalTracks(connection);
   connection.addEventListener("icecandidate", event => {
     if (event.candidate) {
       try { sendSocket({ type: "signal", to: userId, signal: { candidate: event.candidate } }); } catch { /* The peer can retry on reconnect. */ }
@@ -418,21 +450,43 @@ function makePeerConnection(userId) {
       remote = document.createElement("video");
       remote.autoplay = true;
       remote.playsInline = true;
+      remote.addEventListener("click", () => {
+        if (!remote.muted) return;
+        remote.muted = false;
+        remote.play().catch(() => {
+          remote.muted = true;
+          notify("Clique sur la vidéo reçue pour activer le son.");
+        });
+      });
       remote.dataset.peerVideo = userId;
       $("#remote-grid").append(remote);
     }
     remote.srcObject = event.streams[0];
+    remote.play().catch(() => {
+      remote.muted = true;
+      remote.play().then(
+        () => notify("Clique sur la vidéo reçue pour activer le son."),
+        () => notify("La vidéo de ton correspondant n’a pas pu être lue."),
+      );
+    });
     $("#camera-overlay").classList.remove("hidden");
     $("#stage-empty").classList.add("hidden");
   });
   connection.addEventListener("connectionstatechange", () => {
-    if (["failed", "closed"].includes(connection.connectionState)) closePeer(userId);
+    if (connection.connectionState === "failed") {
+      notify("Connexion vidéo impossible sur ce réseau. Un relais TURN peut être nécessaire.");
+      closePeer(userId);
+    } else if (connection.connectionState === "closed") {
+      closePeer(userId);
+    }
   });
   return connection;
 }
 
 async function createOffer(userId) {
+  await ensureMedia();
   const connection = makePeerConnection(userId);
+  addLocalTracks(connection);
   const offer = await connection.createOffer();
   await connection.setLocalDescription(offer);
   sendSocket({ type: "signal", to: userId, signal: { description: connection.localDescription } });
@@ -445,9 +499,10 @@ async function flushCandidates(userId, connection) {
 }
 
 async function receiveSignal(userId, signal) {
+  if (signal.description) await ensureMedia();
   const connection = makePeerConnection(userId);
   if (signal.description) {
-    await ensureMedia();
+    addLocalTracks(connection);
     await connection.setRemoteDescription(signal.description);
     await flushCandidates(userId, connection);
     if (signal.description.type === "offer") {
@@ -960,6 +1015,7 @@ function cleanupRoom() {
   state.pendingCandidates.clear();
   if (state.localStream) state.localStream.getTracks().forEach(track => track.stop());
   state.localStream = null;
+  state.mediaPromise = null;
   $("#local-video").srcObject = null;
   $("#local-video").classList.add("hidden");
   $("#local-camera-tile").classList.add("hidden");
